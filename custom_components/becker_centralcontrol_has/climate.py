@@ -55,7 +55,7 @@ async def async_setup_entry(
 class BeckerClimate(ClimateEntity):
     """Representation of a Becker HVAC zone."""
 
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
     _attr_hvac_modes = [HVACMode.HEAT, HVACMode.OFF]
     _attr_preset_modes = PRESETS
     _attr_supported_features = (
@@ -99,7 +99,7 @@ class BeckerClimate(ClimateEntity):
         return self._mode
 
     @property
-    def target_temperature(self) -> float | None:
+    def native_target_temperature(self) -> float | None:
         """Return the target temperature of the active mode."""
         return self._target
 
