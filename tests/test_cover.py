@@ -5,6 +5,7 @@ from __future__ import annotations
 from enum import IntFlag
 from types import ModuleType, SimpleNamespace
 import sys
+from unittest.mock import AsyncMock
 
 
 def _install_homeassistant_stubs() -> None:
@@ -19,9 +20,18 @@ def _install_homeassistant_stubs() -> None:
     helpers = ModuleType("homeassistant.helpers")
     device_registry = ModuleType("homeassistant.helpers.device_registry")
     entity_platform = ModuleType("homeassistant.helpers.entity_platform")
+    event = ModuleType("homeassistant.helpers.event")
+    restore_state = ModuleType("homeassistant.helpers.restore_state")
 
     class CoverEntity:
-        pass
+        hass = object()
+
+        def async_write_ha_state(self):
+            pass
+
+    class RestoreEntity:
+        async def async_get_last_state(self):
+            return None
 
     class CoverEntityFeature(IntFlag):
         OPEN = 1
@@ -38,17 +48,22 @@ def _install_homeassistant_stubs() -> None:
         SHADE = "shade"
 
     class ConfigEntry:
-        pass
+        @classmethod
+        def __class_getitem__(cls, item):
+            return cls
 
     class DeviceInfo(dict):
         pass
 
     class Platform:
+        CLIMATE = "climate"
         COVER = "cover"
         LIGHT = "light"
+        NUMBER = "number"
         SCENE = "scene"
         SENSOR = "sensor"
 
+    cover.ATTR_CURRENT_POSITION = "current_position"
     cover.ATTR_POSITION = "position"
     cover.CoverDeviceClass = CoverDeviceClass
     cover.CoverEntity = CoverEntity
@@ -56,8 +71,11 @@ def _install_homeassistant_stubs() -> None:
     config_entries.ConfigEntry = ConfigEntry
     const.Platform = Platform
     core.HomeAssistant = object
+    core.callback = lambda func: func
     device_registry.DeviceInfo = DeviceInfo
     entity_platform.AddEntitiesCallback = object
+    event.async_call_later = lambda hass, delay, action: lambda: None
+    restore_state.RestoreEntity = RestoreEntity
 
     sys.modules.update(
         {
@@ -70,11 +88,15 @@ def _install_homeassistant_stubs() -> None:
             "homeassistant.helpers": helpers,
             "homeassistant.helpers.device_registry": device_registry,
             "homeassistant.helpers.entity_platform": entity_platform,
+            "homeassistant.helpers.event": event,
+            "homeassistant.helpers.restore_state": restore_state,
         }
     )
 
 
 _install_homeassistant_stubs()
+
+from homeassistant.components.cover import CoverEntityFeature  # noqa: E402
 
 from custom_components.becker_centralcontrol_has.cover import BeckerCover  # noqa: E402
 
@@ -110,3 +132,72 @@ def test_end_stops_keep_existing_state_mapping() -> None:
     assert _cover(invert_position=False, position=100).is_closed is False
     assert _cover(invert_position=True, position=0).is_closed is False
     assert _cover(invert_position=True, position=100).is_closed is True
+
+
+async def test_cover_without_feedback_or_travel_time_keeps_initial_state_lookup() -> None:
+    """Keep the original initial state lookup when no travel time is configured."""
+    central_control = SimpleNamespace(
+        prefix="",
+        invert_position=False,
+        get_state=AsyncMock(return_value={"value": 20}),
+    )
+    cover = BeckerCover(
+        central_control=central_control,
+        item={"id": 4, "name": "Untracked", "backend": "btr"},
+    )
+
+    await cover.async_update()
+
+    central_control.get_state.assert_awaited_once_with(item_id=4)
+    assert cover.current_cover_position == 80
+
+
+async def test_travel_time_enables_position_control_and_tracks_opening() -> None:
+    """Track movement and send a position command when times are configured."""
+    central_control = SimpleNamespace(
+        prefix="",
+        invert_position=False,
+        group_send_command=AsyncMock(),
+    )
+    cover = BeckerCover(
+        central_control=central_control,
+        item={"id": 2, "name": "Timed", "backend": "btr"},
+        travel_times={"up": 20},
+    )
+    cover._travel_calculator.update_position(0)
+
+    await cover.async_set_cover_position(position=60)
+
+    assert cover.supported_features & CoverEntityFeature.SET_POSITION
+    assert cover.is_opening is True
+    assert cover.current_cover_position == 0
+    central_control.group_send_command.assert_awaited_once_with(
+        group_id=2,
+        command="moveto",
+        value=40,
+    )
+
+
+async def test_inverted_cover_tracks_opening_towards_zero() -> None:
+    """Use the configured inverted position scale for timer tracking."""
+    central_control = SimpleNamespace(
+        prefix="",
+        invert_position=True,
+        group_send_command=AsyncMock(),
+    )
+    cover = BeckerCover(
+        central_control=central_control,
+        item={"id": 3, "name": "Inverted", "backend": "btr"},
+        travel_times={"up": 20},
+    )
+    cover._travel_calculator.update_position(100)
+
+    await cover.async_open_cover()
+
+    assert cover.is_opening is True
+    assert cover._travel_calculator.current_position() == 100
+    central_control.group_send_command.assert_awaited_once_with(
+        group_id=3,
+        command="move",
+        value=1,
+    )

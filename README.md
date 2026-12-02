@@ -45,6 +45,17 @@ _Note:_ Sometimes only 1 device is listed. After selection the other devices wil
 ![Step 5](assets/5.png)
 Devices are mapped to entities and added accordingly
 
+## Position tracking by travel time
+
+For covers without position feedback, configure travel times in the integration's
+device page (Settings → Devices & services → Becker CentralControl → select the
+cover device). Set the **Opening travel time** and/or **Closing travel time**
+configuration entities to the full travel time in seconds. A value of `0`
+disables that direction; if both directions take the same time, one value is
+enough. The integration estimates the position while moving, enables
+`cover.set_cover_position`, and restores the last known position after a Home
+Assistant restart. Device feedback, when available, remains authoritative.
+
 ## Zero-Conf / MDNS / AVAHI
 
 Currently not supported.

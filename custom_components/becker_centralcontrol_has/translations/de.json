@@ -31,8 +31,15 @@
       }
     }
   },
-
   "entity": {
+    "number": {
+      "travel_time_up": {
+        "name": "Öffnungsfahrzeit"
+      },
+      "travel_time_down": {
+        "name": "Schließfahrzeit"
+      }
+    },
     "sensor": {
       "dawn": {
         "name": "Dämmerung"

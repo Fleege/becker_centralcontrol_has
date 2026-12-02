@@ -9,11 +9,13 @@ PLATFORMS: list[Platform] = [
     Platform.CLIMATE,
     Platform.COVER,
     Platform.LIGHT,
+    Platform.NUMBER,
     Platform.SCENE,
     Platform.SENSOR,
 ]
 DOMAIN = "becker_centralcontrol_has"
 MANUFACTURER = "Becker Antriebe GmbH"
+CONF_TRAVEL_TIMES = "travel_times"
 
 
 class DEVICE_TYPES(StrEnum):

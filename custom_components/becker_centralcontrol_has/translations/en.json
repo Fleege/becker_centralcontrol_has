@@ -31,8 +31,15 @@
       }
     }
   },
-
   "entity": {
+    "number": {
+      "travel_time_up": {
+        "name": "Opening travel time"
+      },
+      "travel_time_down": {
+        "name": "Closing travel time"
+      }
+    },
     "sensor": {
       "dawn": {
         "name": "Dusk"
